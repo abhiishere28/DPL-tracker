@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Broken Bails — DPL Fantasy Auction &amp; Squad Tracker</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --amber-bg: rgba(245, 158, 11, 0.18);
+      --amber-text: #fbbf24;
+      --red-bg: rgba(239, 68, 68, 0.18);
+      --red-text: #f87171;
+      --green-bg: rgba(34, 197, 94, 0.18);
+      --green-text: #4ade80;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 16px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    h1 { font-size: 1.6rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .header-actions {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+    }
+    .sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    }
+    .sync-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+    }
+    .sync-pill.live { background: var(--green-bg); border-color: rgba(74, 222, 128, 0.35); color: var(--green-text); }
+    .sync-pill.live .sync-dot { background: var(--green-text); }
+    .sync-pill.snapshot { background: var(--amber-bg); border-color: rgba(251, 191, 36, 0.35); color: var(--amber-text); }
+    .sync-pill.snapshot .sync-dot { background: var(--amber-text); }
+    .sync-pill.loading { border-color: rgba(56, 189, 248, 0.45); color: var(--accent); }
+    .sync-pill.loading .sync-dot { background: var(--accent); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+
+    .settings-drawer {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; margin-bottom: 18px;
+    }
+    .settings-drawer h3 { font-size: 0.95rem; margin-bottom: 6px; }
+    .settings-row {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center;
+    }
+    .settings-row input { flex: 1; min-width: 240px; }
+    .settings-note { color: var(--muted); font-size: 0.8rem; margin-top: 8px; line-height: 1.45; }
+    .settings-note code {
+      background: var(--bg); color: var(--accent); padding: 1px 5px; border-radius: 4px; font-size: 0.78rem;
+    }
+    .notice-banner {
+      padding: 10px 14px; border-radius: 10px; margin-bottom: 18px;
+      font-size: 0.86rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+      align-items: center;
+    }
+    .notice-banner.warn { background: var(--amber-bg); border: 1px solid rgba(251, 191, 36, 0.4); color: var(--amber-text); }
+    .notice-banner.err { background: var(--red-bg); border: 1px solid rgba(248, 113, 113, 0.4); color: var(--red-text); }
+
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px; margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px; margin-bottom: 20px;
+    }
+    .panel h2 { font-size: 1.1rem; margin-bottom: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: center; }
+    input, select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem;
+    }
+    input:focus, select:focus { outline: 2px solid rgba(56, 189, 248, 0.45); border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    tr.clickable:hover { background: var(--surface-2); cursor: pointer; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em;
+    }
+    .badge-traded { background: var(--amber-bg); color: var(--amber-text); }
+    .badge-ok { background: var(--green-bg); color: var(--green-text); }
+    .badge-over { background: var(--red-bg); color: var(--red-text); }
+    .squad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .team-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden;
+    }
+    .team-card.highlight { border-color: var(--accent); }
+    .team-card-hdr {
+      background: var(--surface-2); padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .team-card-hdr h3 { font-size: 1rem; }
+    .team-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .player-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 16px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); font-size: 0.88rem;
+    }
+    .player-row.clickable { cursor: pointer; }
+    .player-row.clickable:hover { background: rgba(255, 255, 255, 0.04); }
+    .player-row.traded { background: rgba(245, 158, 11, 0.08); }
+    .player-row.released { opacity: 0.45; text-decoration: line-through; }
+    .sim-banner {
+      padding: 14px 16px; border-radius: 10px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .sim-banner.over { background: var(--red-bg); border: 1px solid var(--red-text); }
+    .sim-banner.ok { background: var(--green-bg); border: 1px solid var(--green-text); }
+    .btn {
+      background: var(--accent); color: #0f172a; border: none;
+      padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+    .btn-ghost {
+      background: transparent; color: var(--text); border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--surface-2); }
+    .hidden { display: none; }
+    .trade-card {
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 10px; background: var(--bg);
+    }
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+      h1 { font-size: 1.3rem; }
+      .header-actions { align-items: flex-start; width: 100%; }
+      .squad-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="title-row">
+          <h1>DPL Fantasy Auction &amp; Squad Tracker</h1>
+          <span class="sync-pill snapshot" id="sync-pill">
+            <span class="sync-dot"></span>
+            <span id="sync-text">Snapshot Data</span>
+          </span>
+        </div>
+        <div class="subtitle" id="page-subtitle">Dhurandhar Premier League &middot; Pre-Auction Purse: 6,000 &middot; 10 Franchises</div>
+      </div>
+      <div class="header-actions">
+        <div class="sync-bar">
+          <button class="btn btn-ghost btn-sm" id="btn-refresh" title="Fetch latest data from Google Sheet">Refresh Sheet</button>
+          <button class="btn btn-ghost btn-sm" id="btn-settings">Sheet Link</button>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="squads">Squads &amp; Purse</button>
+          <button class="tab-btn" data-tab="simulator">Release Simulator</button>
+          <button class="tab-btn" data-tab="trades">Trade Window Log</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="settings-drawer hidden" id="settings-drawer">
+      <h3>Connect Live Google Sheet</h3>
+      <p class="subtitle">Paste the <strong>Publish to web &rarr; CSV</strong> link for the <strong>Teams List</strong> tab (or a view-only Google Sheets link).</p>
+      <div class="settings-row">
+        <input id="sheet-url-input" type="url" placeholder="https://docs.google.com/spreadsheets/d/e/2PACX-.../pub?gid=0&single=true&output=csv" />
+        <button class="btn" id="btn-save-url">Save &amp; Sync</button>
+        <button class="btn btn-ghost" id="btn-clear-url">Use Default</button>
+      </div>
+      <p class="settings-note">
+        <strong>Tip for Netlify:</strong> Links pasted here are saved only in <em>this browser</em> for quick testing.
+        To make every DPL manager on Netlify see live sheet updates automatically without pasting anything, open
+        <code>index.html</code> in a text editor and paste the published CSV URL into <code>SHEET_CSV_URL</code> near the top of the script before uploading.
+      </p>
+    </div>
+
+    <div id="notice-banner" class="notice-banner hidden"></div>
+
+    <section id="tab-squads">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="panel">
+        <h2>League Purse Leaderboard</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Team</th>
+                <th class="num">Players</th>
+                <th class="num">Spent</th>
+                <th class="num">Purse Left</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="controls">
+        <input id="search-input" type="text" placeholder="Search player or team..." style="min-width:220px;" />
+        <select id="filter-traded">
+          <option value="all">All Players</option>
+          <option value="traded" id="opt-traded-only">Traded-In Only (27)</option>
+        </select>
+        <select id="sort-players">
+          <option value="default">Sheet Order</option>
+          <option value="price-desc">Price: High to Low</option>
+          <option value="price-asc">Price: Low to High</option>
+        </select>
+      </div>
+
+      <div class="squad-grid" id="squad-grid"></div>
+    </section>
+
+    <section id="tab-simulator" class="hidden">
+      <div class="panel">
+        <div class="controls">
+          <label for="sim-team" style="font-weight:600;">Select Team:</label>
+          <select id="sim-team"></select>
+          <button class="btn btn-ghost" id="sim-reset">Reset Releases</button>
+          <button class="btn" id="sim-copy">Copy Release List</button>
+        </div>
+        <div id="sim-banner" class="sim-banner"></div>
+        <p class="subtitle" style="margin-bottom:12px;">Click any player below to toggle release status (local preview only — does not edit the Google Sheet).</p>
+        <div id="sim-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-trades" class="hidden">
+      <div class="panel">
+        <div class="controls">
+          <label for="trade-filter" style="font-weight:600;">Filter by Team:</label>
+          <select id="trade-filter"><option value="all">All Teams</option></select>
+        </div>
+        <div id="trades-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // LIVE GOOGLE SHEET CONFIGURATION
+    // Paste your Google Sheets "Publish to web" CSV URL for the "Teams List"
+    // tab between the quotes below before uploading to Netlify.
+    // Example:
+    //   const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-.../pub?gid=0&single=true&output=csv";
+    // =========================================================================
+    const SHEET_CSV_URL = "";
+    const SHEET_TAB_NAME = "Teams List";
+    const DEFAULT_PURSE = 6000;
+    const STORAGE_KEY_URL = "dpl_sheet_csv_url_v1";
+
+    // Pre-auction traded-in players (since Google Sheets CSV does not include cell fill colors).
+    // For future trades added in the sheet, you can append (T), [T], or * to the player's name
+    // (e.g., "Player Name (T)") and this page will automatically highlight them and hide the marker.
+    const KNOWN_TRADED = new Set([
+      "broken bails::virat kohli",
+      "broken bails::david miller",
+      "broken bails::aiden markram",
+      "broken bails::t boult",
+      "broken bails::tushar deshpande",
+      "fafda warriors::h pandya",
+      "fafda warriors::jitesh sharma",
+      "fafda warriors::y chahal",
+      "bihari chokers::tim david",
+      "bihari chokers::venky iyer",
+      "kebab connoisseurs::jamie overton",
+      "kebab connoisseurs::dhruv jurel",
+      "kebab connoisseurs::urvil patel",
+      "kebab connoisseurs::ayush mhatre",
+      "sleeping slayers::kl rahul",
+      "sleeping slayers::rasikh salam",
+      "sleeping slayers::azmatullah omarzai",
+      "sleeping slayers::d. chahar",
+      "knockedout knights::ryan rickleton",
+      "knockedout knights::naman dhir",
+      "warangal warriors::donovan ferreira",
+      "warangal warriors::lhuan dre pretorius",
+      "warangal warriors::will jacks",
+      "bodmash company::suryansh shedge",
+      "akkad bakkad::tilak verma",
+      "5072::angkrish raghuvanshi",
+      "5072::priyansh arya"
+    ]);
+
+    // Embedded fallback snapshot so the tracker works immediately even before a live link is added.
+    const SNAPSHOT_TEAMS = [
+      {
+        name: "Broken Bails",
+        purse: 6000,
+        players: [
+          ["Jason Holder", 300, false], ["Prashant Veer", 360, false], ["Sunil Narine", 480, false],
+          ["Sandeep Sharma", 280, false], ["Ben Duckkett", 60, false], ["Anukul Roy", 90, false],
+          ["Jaydev Unadkat", 140, false], ["Mukesh Kumar", 90, false], ["J Inglis", 130, false],
+          ["Kyle Jamieson", 30, false], ["N Tushara", 30, false], ["Yash Raj Punja", 20, false],
+          ["Kwena Maphaka", 20, false], ["Nandre Burger", 60, false], ["Md. Siraj", 360, false],
+          ["Shivam Dube", 620, false], ["Rashid Khan", 360, false], ["Heinrich Klassen", 320, false],
+          ["Prince Yadav", 50, false], ["Tom Banton", 200, false], ["Virat Kohli", 1070, true],
+          ["David Miller", 340, true], ["Aiden Markram", 580, true], ["T Boult", 380, true],
+          ["Tushar Deshpande", 190, true]
+        ]
+      },
+      {
+        name: "Fafda Warriors",
+        purse: 6000,
+        players: [
+          ["Yash Dayal", 20, false], ["Sarfaraz Khan", 160, false], ["Nicholas Pooran", 560, false],
+          ["Ashok Sharma", 20, false], ["R. Gaikwad", 500, false], ["Blessing Muzarabani", 100, false],
+          ["Vipraj Nigam", 180, false], ["MSD", 180, false], ["Aniket Verma", 200, false],
+          ["R Jadeja", 460, false], ["M Owen", 40, false], ["Arshdeep Singh", 580, false],
+          ["Corbin Bosch", 110, false], ["Krains Fuletra", 40, false], ["Kuldeep Yadav", 380, false],
+          ["Manav Suthar", 10, false], ["Akash Deep", 30, false], ["Nishant Sindhu", 10, false],
+          ["H Pandya", 810, true], ["Jitesh Sharma", 190, true], ["Y Chahal", 440, true]
+        ]
+      },
+      {
+        name: "Bihari Chokers",
+        purse: 6000,
+        players: [
+          ["Musheer Khan", 80, false], ["Ishant Sharma", 180, false], ["Ravi Bishnoi", 480, false],
+          ["Auqib Dar", 400, false], ["Sameer Rizvi", 140, false], ["Salil Arora", 100, false],
+          ["Kagiso Rabada", 420, false], ["S. Ravichandran", 100, false], ["Adam Milne", 20, false],
+          ["Vihaan Malhotra", 30, false], ["Rajat Patidar", 430, false], ["Rachin Ravindra", 70, false],
+          ["Tim Seifert", 210, false], ["M. Santner", 280, false], ["Phil Salt", 500, false],
+          ["Jacob Duffy", 290, false], ["Kamindu Mendis", 40, false], ["Jack Edwards", 10, false],
+          ["Kumar Kushagra", 50, false], ["Luke Wood", 80, false], ["Anuj Rawat", 190, false],
+          ["Tim David", 300, true], ["Venky Iyer", 150, true]
+        ]
+      },
+      {
+        name: "Kebab Connoisseurs",
+        purse: 6000,
+        players: [
+          ["Washington Sundar", 240, false], ["Satwik Deswal", 30, false], ["D Brevis", 700, false],
+          ["Eshan Malinga", 170, false], ["Harshit Rana", 40, false], ["Mayank Yadav", 170, false],
+          ["Naman Tiwari", 20, false], ["Arshin Kulkarni", 30, false], ["Lockie Ferguson", 60, false],
+          ["Shivang Kumar", 20, false], ["NKR", 320, false], ["Bhuvi", 320, false],
+          ["Liam Livingstone", 150, false], ["Tristan Stubbs", 400, false], ["Prithvi Shaw", 50, false],
+          ["V Suryavanshi", 520, false], ["Akeil Hosein", 60, false], ["Abishek Porel", 430, false],
+          ["Jamie Overton", 130, true], ["Dhruv Jurel", 550, true], ["Urvil Patel", 120, true],
+          ["Ayush Mhatre", 400, true]
+        ]
+      },
+      {
+        name: "Sleeping Slayers",
+        purse: 6000,
+        players: [
+          ["Shubham Dubey", 160, false], ["Brijesh Sharma", 20, false], ["Jayant Yadav", 20, false],
+          ["Gurjapneet Singh", 50, false], ["Ayush Badoni", 260, false], ["Yash Thakur", 50, false],
+          ["T Natarajan", 130, false], ["Swapnil Singh", 50, false], ["Harsh Dubey", 150, false],
+          ["Harshal Patel", 250, false], ["Dushmantha Chameera", 30, false], ["Vaibhav Arora", 160, false],
+          ["Digvesh Singh Rathi", 170, false], ["Abhishek Sharma", 680, false], ["Cooper Connolly", 160, false],
+          ["Matt Henry", 370, false], ["Jos Buttler", 540, false], ["A.Singh", 30, false],
+          ["KL Rahul", 630, true], ["Rasikh Salam", 40, true], ["Azmatullah Omarzai", 170, true],
+          ["D. Chahar", 100, true]
+        ]
+      },
+      {
+        name: "Knockedout Knights",
+        purse: 6000,
+        players: [
+          ["Manish Pandey", 110, false], ["Khaleel Ahmed", 320, false], ["Zak Foulkes", 80, false],
+          ["Brydon Carse", 70, false], ["M. Starc", 170, false], ["Abdul Samad", 140, false],
+          ["Shashank Singh", 380, false], ["Varun Chakravarthy", 560, false], ["Travis Head", 700, false],
+          ["Arjun Tendulkar", 20, false], ["M Stoinis", 340, false], ["Kartik Tyagi", 40, false],
+          ["Jacob Bethell", 440, false], ["Avesh Khan", 230, false], ["Cameron Green", 250, false],
+          ["Ramandeep Singh", 80, false], ["Vicky Ostwal", 20, false], ["Shimron Hetmyer", 550, false],
+          ["Harnoor Pannu", 10, false], ["Shreyas Gopal", 70, false], ["Ryan Rickleton", 440, true],
+          ["Naman Dhir", 210, true]
+        ]
+      },
+      {
+        name: "Warangal Warriors",
+        purse: 6000,
+        players: [
+          ["Lungi Ngidi", 460, false], ["Kartik Sharma", 280, false], ["Ramkrishna Ghosh", 50, false],
+          ["J. Bumrah", 940, false], ["Praful Hinge", 20, false], ["Sakib Hussain", 40, false],
+          ["Noor Ahmad", 540, false], ["Finn Allen", 520, false], ["Robin Minz", 40, false],
+          ["Sam Curran", 70, false], ["Matthew Short", 20, false], ["M. Siddharth", 20, false],
+          ["M. Marsh", 220, false], ["S. Gill", 840, false], ["Pyla Avinash", 20, false],
+          ["Sai Kishore", 250, false], ["Umran Malik", 20, false], ["Pathum Nissanka", 160, false],
+          ["Nathan Ellis", 40, false], ["Matthew Bretzkee", 70, false], ["Akash Singh", 60, false],
+          ["Donovan Ferreira", 130, true], ["Lhuan dre Pretorius", 20, true], ["Will Jacks", 460, true]
+        ]
+      },
+      {
+        name: "Bodmash Company",
+        purse: 6000,
+        players: [
+          ["Rahul Tewatia", 210, false], ["Aman Khan", 20, false], ["Raj Angad Bawa", 80, false],
+          ["Kanishk Chouhan", 30, false], ["Rahul Tripathi", 60, false], ["M Pathirana", 60, false],
+          ["Sai Sudarshan", 680, false], ["Axar Patel", 620, false], ["Anrich Nortje", 80, false],
+          ["Nehal Wadhera", 320, false], ["Riyan Parag", 460, false], ["Pravin Dubey", 20, false],
+          ["Prasidh Krishna", 340, false], ["Vignesh Puthur", 70, false], ["Ashwani Kumar", 90, false],
+          ["Xavier Bartlett", 80, false], ["Ben Dwarshuis", 20, false], ["Shreyas Iyer", 720, false],
+          ["J Archer", 210, false], ["Y Jaiswal", 900, false], ["J Hazlewood", 210, false],
+          ["Suryansh Shedge", 20, true]
+        ]
+      },
+      {
+        name: "Akkad Bakkad",
+        purse: 6000,
+        players: [
+          ["Romario Shepherd", 340, false], ["Mayank Markande", 250, false], ["Vyshak Vijaykumar", 110, false],
+          ["Rishabh Pant", 500, false], ["A. Rahane", 300, false], ["K. Nair", 170, false],
+          ["Rahul Chahar", 140, false], ["Shahbaz Ahmed", 140, false], ["Md Arshad Khan", 20, false],
+          ["Shivam Mavi", 60, false], ["Sherfane Rutherford", 270, false], ["Nitish Rana", 270, false],
+          ["Vishnu Vinod", 30, false], ["Mohsin Khan", 90, false], ["MD Shami", 260, false],
+          ["Rohit Sharma", 520, false], ["SKY", 680, false], ["Shardul Thakur", 100, false],
+          ["QDK", 230, false], ["Krunal Pandya", 400, false], ["Atharva Ankolekar", 10, false],
+          ["Md. Izhar", 10, false], ["Tilak Verma", 540, true]
+        ]
+      },
+      {
+        name: "5072",
+        purse: 6000,
+        players: [
+          ["A. Kamboj", 230, false], ["Harpreet Brar", 250, false], ["Himmat Singh", 50, false],
+          ["Shahrukh Khan", 180, false], ["Rovman Powell", 180, false], ["Rinku Singh", 360, false],
+          ["Wanindu Hasaranga", 70, false], ["Prabhsimran Singh", 500, false], ["Ishan Kishan", 640, false],
+          ["Allah Ghazanfar", 100, false], ["Glenn Phillips", 190, false], ["Devdutt Padikkal", 100, false],
+          ["S. Samson", 640, false], ["Marco Jansen", 290, false], ["Mukesh Chowdhary", 20, false],
+          ["Suyash Sharma", 190, false], ["Zeeshan Ansari", 70, false], ["Pat Cummins", 110, false],
+          ["Mangesh Yadav", 60, false], ["Ashutosh Sharma", 490, false], ["Kuldeep Sen", 30, false],
+          ["Angkrish Raghuvanshi", 440, true], ["Priyansh Arya", 600, true]
+        ]
+      }
+    ];
+
+    const TRADES = [
+      { id: 1, teams: ["Kebab Connoisseurs", "Knockedout Knights"], summary: "Ryan Rickleton (440) & Naman Dhir (210) -> Knockedout Knights; Tilak Verma (540) & Jamie Overton (130) -> Kebab Connoisseurs" },
+      { id: 2, teams: ["Broken Bails", "Sleeping Slayers"], summary: "KL Rahul (630) -> Sleeping Slayers; Virat Kohli (1070) -> Broken Bails" },
+      { id: 3, teams: ["Bihari Chokers", "Fafda Warriors"], summary: "Tim David (300) -> Bihari Chokers; H Pandya (810) -> Fafda Warriors" },
+      { id: 4, teams: ["Sleeping Slayers", "5072"], summary: "Angkrish Raghuvanshi (440) -> 5072; Rasikh Salam (40) -> Sleeping Slayers" },
+      { id: 5, teams: ["Sleeping Slayers", "Fafda Warriors"], summary: "Jitesh Sharma (190) -> Fafda Warriors" },
+      { id: 6, teams: ["Sleeping Slayers", "Warangal Warriors"], summary: "Donovan Ferreira (130) -> Warangal Warriors" },
+      { id: 7, teams: ["Kebab Connoisseurs", "Fafda Warriors"], summary: "Dhruv Jurel (550) -> Kebab Connoisseurs; Y Chahal (440) -> Fafda Warriors" },
+      { id: 8, teams: ["Bihari Chokers", "Broken Bails"], summary: "David Miller (340) -> Broken Bails" },
+      { id: 9, teams: ["Fafda Warriors", "Broken Bails"], summary: "Aiden Markram (580) -> Broken Bails" },
+      { id: 10, teams: ["Kebab Connoisseurs", "Broken Bails"], summary: "T Boult (380) -> Broken Bails" },
+      { id: 11, teams: ["Bodmash Company", "Warangal Warriors"], summary: "Suryansh Shedge (20) -> Bodmash Company; Lhuan dre Pretorius (20) -> Warangal Warriors" },
+      { id: 12, teams: ["Warangal Warriors", "5072"], summary: "Priyansh Arya (600) -> 5072; Will Jacks (460) -> Warangal Warriors" },
+      { id: 13, teams: ["Fafda Warriors", "Kebab Connoisseurs"], summary: "Urvil Patel (120) -> Kebab Connoisseurs" },
+      { id: 14, teams: ["Fafda Warriors", "Sleeping Slayers"], summary: "Azmatullah Omarzai (170) -> Sleeping Slayers" },
+      { id: 15, teams: ["Broken Bails", "Bihari Chokers"], summary: "Venky Iyer (150) -> Bihari Chokers" },
+      { id: 16, teams: ["Broken Bails", "Sleeping Slayers"], summary: "Tushar Deshpande (190) -> Broken Bails; D. Chahar (100) -> Sleeping Slayers" },
+      { id: 17, teams: ["Akkad Bakkad", "Kebab Connoisseurs"], summary: "Ayush Mhatre (400) -> Kebab Connoisseurs; Tilak Verma (540) -> Akkad Bakkad" }
+    ];
+
+    let teams = cloneTeams(SNAPSHOT_TEAMS);
+    const releasedMap = {};
+    let lastSyncSource = "snapshot";
+
+    function cloneTeams(list) {
+      return list.map(t => ({
+        name: t.name,
+        purse: Number.isFinite(t.purse) ? t.purse : DEFAULT_PURSE,
+        players: t.players.map(p => [p[0], Number(p[1]), Boolean(p[2])])
+      }));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function safeId(name) {
+      return "team-" + String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    }
+
+    function normKey(s) {
+      return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function parseNum(raw) {
+      const cleaned = String(raw ?? "").replace(/[,₹$\s]/g, "");
+      if (cleaned === "" || cleaned === "-") return NaN;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : NaN;
+    }
+
+    function normalizeSheetUrl(raw) {
+      const input = String(raw || "").trim();
+      if (!input) return "";
+      let parsed;
+      try {
+        parsed = new URL(input);
+      } catch {
+        throw new Error("Please enter a valid Google Sheets URL starting with https://");
+      }
+      if (!/docs\.google\.com$/i.test(parsed.hostname) && !/googleusercontent\.com$/i.test(parsed.hostname)) {
+        return input;
+      }
+      if (parsed.pathname.includes("/d/e/")) {
+        parsed.pathname = parsed.pathname.replace(/\/pubhtml$/i, "/pub");
+        if (!parsed.pathname.endsWith("/pub")) {
+          parsed.pathname = parsed.pathname.replace(/\/+$/, "") + "/pub";
+        }
+        parsed.searchParams.set("output", "csv");
+        if (!parsed.searchParams.has("single") && parsed.searchParams.has("gid")) {
+          parsed.searchParams.set("single", "true");
+        }
+        return parsed.toString();
+      }
+      const match = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+      if (match) {
+        if (parsed.pathname.includes("/gviz/tq") || parsed.pathname.includes("/export")) {
+          if (parsed.pathname.includes("/gviz/tq")) parsed.searchParams.set("tqx", "out:csv");
+          if (parsed.pathname.includes("/export")) parsed.searchParams.set("format", "csv");
+          return parsed.toString();
+        }
+        const sheetId = match[1];
+        return `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET_TAB_NAME)}`;
+      }
+      return input;
+    }
+
+    function getActiveUrl() {
+      let saved = "";
+      try { saved = localStorage.getItem(STORAGE_KEY_URL) || ""; } catch {}
+      return (saved || SHEET_CSV_URL || "").trim();
+    }
+
+    function parseCsv(text) {
+      const clean = String(text || "").replace(/^\uFEFF/, "");
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i];
+        const next = clean[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(field);
+            field = "";
+          } else if (ch === "\r" && next === "\n") {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+            i++;
+          } else if (ch === "\n" || ch === "\r") {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function stripTradeMarker(rawName) {
+      const name = String(rawName || "").trim();
+      const markerRegex = /\s*(?:\((?:t|traded)\)|\[(?:t|traded)\]|\*)\s*$/i;
+      if (markerRegex.test(name)) {
+        return { cleanName: name.replace(markerRegex, "").trim(), marked: true };
+      }
+      return { cleanName: name, marked: false };
+    }
+
+    const SUMMARY_STOP_RE = /^(amount spent|total purse|amount left|purse left|no\.?\s*of players|players count|total players|traded-in players)/i;
+
+    function parseTeamsListCsv(csvText) {
+      if (/^\s*<!doctype html|^\s*<html/i.test(csvText)) {
+        throw new Error("Google returned a webpage instead of CSV. Make sure the link uses 'Comma-separated values (.csv)'.");
+      }
+      const rows = parseCsv(csvText);
+      if (rows.length < 3) {
+        throw new Error("The CSV looks empty or too short. Check that you selected the 'Teams List' tab.");
+      }
+
+      let subHeaderIdx = -1;
+      for (let r = 1; r < Math.min(rows.length, 8); r++) {
+        if (rows[r].some(cell => /player\s*name/i.test(String(cell || "")))) {
+          subHeaderIdx = r;
+          break;
+        }
+      }
+      if (subHeaderIdx === -1) subHeaderIdx = 1;
+      const teamRowIdx = subHeaderIdx - 1;
+      const teamRow = rows[teamRowIdx] || [];
+      const subRow = rows[subHeaderIdx] || [];
+      const maxCols = Math.max(teamRow.length, subRow.length);
+
+      const parsedTeams = [];
+      let c = 0;
+      while (c < maxCols - 1) {
+        const rawTeam = String(teamRow[c] || "").trim();
+        const subLeft = String(subRow[c] || "").trim();
+        const subRight = String(subRow[c + 1] || "").trim();
+        const looksLikePair = /player|team/i.test(subLeft) && /price|cost|bid|final/i.test(subRight);
+
+        if (!rawTeam && !looksLikePair) {
+          c++;
+          continue;
+        }
+        if (!rawTeam) {
+          c += 2;
+          continue;
+        }
+
+        const players = [];
+        let inSummary = false;
+        let teamPurse = DEFAULT_PURSE;
+
+        for (let r = subHeaderIdx + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const rawLabel = String(row[c] || "").trim();
+          const rawVal = row[c + 1];
+
+          if (!rawLabel) continue;
+
+          if (/^total purse$/i.test(rawLabel)) {
+            inSummary = true;
+            const pVal = parseNum(rawVal);
+            if (Number.isFinite(pVal) && pVal > 0) teamPurse = pVal;
+            continue;
+          }
+          if (SUMMARY_STOP_RE.test(rawLabel)) {
+            inSummary = true;
+            continue;
+          }
+          if (inSummary) continue;
+
+          const price = parseNum(rawVal);
+          if (!Number.isFinite(price)) continue;
+
+          const { cleanName, marked } = stripTradeMarker(rawLabel);
+          if (!cleanName) continue;
+          const isTraded = marked || KNOWN_TRADED.has(normKey(rawTeam) + "::" + normKey(cleanName));
+          players.push([cleanName, price, isTraded]);
+        }
+
+        parsedTeams.push({ name: rawTeam, purse: teamPurse, players });
+        c += 2;
+      }
+
+      const totalPlayers = parsedTeams.reduce((s, t) => s + t.players.length, 0);
+      if (!parsedTeams.length || totalPlayers === 0) {
+        throw new Error("Could not detect team squads in the CSV. Confirm you published the 'Teams List' tab.");
+      }
+      return parsedTeams;
+    }
+
+    function ensureReleasedMap() {
+      const validTeams = new Set(teams.map(t => t.name));
+      Object.keys(releasedMap).forEach(k => {
+        if (!validTeams.has(k)) delete releasedMap[k];
+      });
+      teams.forEach(t => {
+        if (!releasedMap[t.name]) {
+          releasedMap[t.name] = new Set();
+        } else {
+          const roster = new Set(t.players.map(p => p[0]));
+          for (const pName of [...releasedMap[t.name]]) {
+            if (!roster.has(pName)) releasedMap[t.name].delete(pName);
+          }
+        }
+      });
+    }
+
+    function syncDropdowns() {
+      const simSel = document.getElementById("sim-team");
+      const trSel = document.getElementById("trade-filter");
+      const prevSim = simSel.value || "Broken Bails";
+      const prevTr = trSel.value || "all";
+
+      simSel.innerHTML = teams.map(t => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)}</option>`).join("");
+      simSel.value = teams.some(t => t.name === prevSim) ? prevSim : (teams[0]?.name || "");
+
+      const tradeTeamNames = new Set(teams.map(t => t.name));
+      TRADES.forEach(tr => tr.teams.forEach(name => tradeTeamNames.add(name)));
+      trSel.innerHTML = `<option value="all">All Teams</option>` +
+        [...tradeTeamNames].map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+      trSel.value = tradeTeamNames.has(prevTr) ? prevTr : "all";
+    }
+
+    function getTeamStats(team) {
+      const spent = team.players.reduce((s, p) => s + p[1], 0);
+      return { count: team.players.length, spent, purse: team.purse, left: team.purse - spent };
+    }
+
+    function renderHeaderSubtitle() {
+      const purses = [...new Set(teams.map(t => t.purse))];
+      const purseLabel = purses.length === 1 ? purses[0].toLocaleString() : "Varies";
+      document.getElementById("page-subtitle").textContent =
+        `Dhurandhar Premier League · Pre-Auction Purse: ${purseLabel} · ${teams.length} Franchises`;
+    }
+
+    function renderKPIs() {
+      const totalPlayers = teams.reduce((s, t) => s + t.players.length, 0);
+      const totalSpent = teams.reduce((s, t) => s + getTeamStats(t).spent, 0);
+      const totalPursePool = teams.reduce((s, t) => s + t.purse, 0);
+      const totalLeft = totalPursePool - totalSpent;
+      const tradedCount = teams.reduce((s, t) => s + t.players.filter(p => p[2]).length, 0);
+
+      document.getElementById("opt-traded-only").textContent = `Traded-In Only (${tradedCount})`;
+      document.getElementById("kpis").innerHTML = `
+        <div class="kpi"><div class="kpi-label">Active Players</div><div class="kpi-val">${totalPlayers}</div></div>
+        <div class="kpi"><div class="kpi-label">League Total Spent</div><div class="kpi-val">${totalSpent.toLocaleString()}</div></div>
+        <div class="kpi"><div class="kpi-label">Net Purse Remaining</div><div class="kpi-val">${totalLeft.toLocaleString()}</div></div>
+        <div class="kpi"><div class="kpi-label">Traded-In Players</div><div class="kpi-val" style="color:var(--amber-text)">${tradedCount}</div></div>
+      `;
+    }
+
+    function renderLeaderboard() {
+      const sorted = [...teams].sort((a, b) => getTeamStats(b).left - getTeamStats(a).left);
+      document.getElementById("leaderboard-body").innerHTML = sorted.map(t => {
+        const s = getTeamStats(t);
+        const over = s.left < 0;
+        return `
+          <tr class="clickable" data-scroll-target="${escapeHtml(safeId(t.name))}">
+            <td><strong>${escapeHtml(t.name)}</strong></td>
+            <td class="num">${s.count}</td>
+            <td class="num">${s.spent.toLocaleString()}</td>
+            <td class="num" style="color:${over ? 'var(--red-text)' : 'var(--green-text)'};font-weight:700;">${s.left.toLocaleString()}</td>
+            <td><span class="badge ${over ? 'badge-over' : 'badge-ok'}">${over ? 'OVER PURSE' : 'COMPLIANT'}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderSquads() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const tradedOnly = document.getElementById("filter-traded").value === "traded";
+      const sortMode = document.getElementById("sort-players").value;
+
+      const html = teams.map(t => {
+        const s = getTeamStats(t);
+        const teamMatch = q && t.name.toLowerCase().includes(q);
+        let list = t.players.filter(p => {
+          if (tradedOnly && !p[2]) return false;
+          if (q && !teamMatch && !p[0].toLowerCase().includes(q)) return false;
+          return true;
+        });
+        if (sortMode === "price-desc") list = [...list].sort((a, b) => b[1] - a[1]);
+        if (sortMode === "price-asc") list = [...list].sort((a, b) => a[1] - b[1]);
+        if (!list.length && (q || tradedOnly)) return "";
+
+        return `
+          <div class="team-card ${t.name === 'Broken Bails' ? 'highlight' : ''}" id="${escapeHtml(safeId(t.name))}">
+            <div class="team-card-hdr">
+              <div>
+                <h3>${escapeHtml(t.name)}</h3>
+                <div class="team-meta">${s.count} players &middot; Spent ${s.spent.toLocaleString()} / ${s.purse.toLocaleString()}</div>
+              </div>
+              <span class="badge ${s.left < 0 ? 'badge-over' : 'badge-ok'}">Left: ${s.left.toLocaleString()}</span>
+            </div>
+            <div>
+              ${list.map(p => `
+                <div class="player-row ${p[2] ? 'traded' : ''}">
+                  <span>${escapeHtml(p[0])} ${p[2] ? '<span class="badge badge-traded">TRADED</span>' : ''}</span>
+                  <strong class="num">${p[1].toLocaleString()}</strong>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("squad-grid").innerHTML =
+        html || `<div class="panel"><p class="subtitle">No matching players or teams found.</p></div>`;
+    }
+
+    function renderSimulator() {
+      const teamName = document.getElementById("sim-team").value;
+      const team = teams.find(t => t.name === teamName);
+      if (!team) {
+        document.getElementById("sim-list").innerHTML = "";
+        return;
+      }
+      const rel = releasedMap[teamName] || new Set();
+      const kept = team.players.filter(p => !rel.has(p[0]));
+      const released = team.players.filter(p => rel.has(p[0]));
+      const newSpent = kept.reduce((s, p) => s + p[1], 0);
+      const newLeft = team.purse - newSpent;
+      const saved = released.reduce((s, p) => s + p[1], 0);
+      const over = newLeft < 0;
+
+      const banner = document.getElementById("sim-banner");
+      banner.className = "sim-banner " + (over ? "over" : "ok");
+      banner.innerHTML = `
+        <div>
+          <strong>${escapeHtml(teamName)}:</strong> ${kept.length} kept (${released.length} released, +${saved.toLocaleString()} freed)
+        </div>
+        <div>
+          Spent: <strong>${newSpent.toLocaleString()}</strong> / ${team.purse.toLocaleString()} &middot;
+          Purse Left: <strong>${newLeft.toLocaleString()}</strong>
+          (${over ? `Need to release at least ${Math.abs(newLeft).toLocaleString()} more` : "Ready for Auction"})
+        </div>
+      `;
+
+      document.getElementById("sim-list").innerHTML = team.players.map(p => {
+        const isRel = rel.has(p[0]);
+        return `
+          <div class="player-row clickable ${p[2] ? 'traded' : ''} ${isRel ? 'released' : ''}"
+               data-team="${escapeHtml(teamName)}" data-player="${escapeHtml(p[0])}">
+            <span>${escapeHtml(p[0])} ${p[2] ? '<span class="badge badge-traded">TRADED</span>' : ''}</span>
+            <strong class="num">${p[1].toLocaleString()}</strong>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderTrades() {
+      const filter = document.getElementById("trade-filter").value;
+      const list = filter === "all" ? TRADES : TRADES.filter(tr => tr.teams.includes(filter));
+      document.getElementById("trades-list").innerHTML = list.length
+        ? list.map(tr => `
+            <div class="trade-card">
+              <div style="font-size:0.8rem;color:var(--accent);font-weight:700;margin-bottom:4px;">Trade #${tr.id} &middot; ${escapeHtml(tr.teams.join(" ↔ "))}</div>
+              <div>${escapeHtml(tr.summary)}</div>
+            </div>
+          `).join("")
+        : `<p class="subtitle">No pre-auction trades logged for this team.</p>`;
+    }
+
+    function renderAll() {
+      ensureReleasedMap();
+      syncDropdowns();
+      renderHeaderSubtitle();
+      renderKPIs();
+      renderLeaderboard();
+      renderSquads();
+      renderSimulator();
+      renderTrades();
+    }
+
+    function setSyncPill(mode, label) {
+      const pill = document.getElementById("sync-pill");
+      pill.className = "sync-pill " + mode;
+      document.getElementById("sync-text").textContent = label;
+    }
+
+    function showNotice(kind, message) {
+      const el = document.getElementById("notice-banner");
+      if (!message) {
+        el.className = "notice-banner hidden";
+        el.textContent = "";
+        return;
+      }
+      el.className = "notice-banner " + kind;
+      el.innerHTML = `<span>${escapeHtml(message)}</span><button class="btn btn-ghost btn-sm" id="btn-dismiss-notice">Dismiss</button>`;
+      document.getElementById("btn-dismiss-notice").addEventListener("click", () => showNotice("", ""));
+    }
+
+    async function loadFromGoogleSheet(rawOverride) {
+      const btnRefresh = document.getElementById("btn-refresh");
+      let rawUrl = rawOverride !== undefined ? rawOverride : getActiveUrl();
+
+      if (!rawUrl) {
+        teams = cloneTeams(SNAPSHOT_TEAMS);
+        lastSyncSource = "snapshot";
+        setSyncPill("snapshot", "Snapshot Data");
+        showNotice("", "");
+        renderAll();
+        return false;
+      }
+
+      let fetchUrl;
+      try {
+        fetchUrl = normalizeSheetUrl(rawUrl);
+      } catch (err) {
+        setSyncPill("snapshot", lastSyncSource === "live" ? "Live · Google Sheet" : "Snapshot Data");
+        showNotice("err", err.message);
+        return false;
+      }
+
+      const sep = fetchUrl.includes("?") ? "&" : "?";
+      const bustedUrl = `${fetchUrl}${sep}_cb=${Date.now()}`;
+
+      setSyncPill("loading", "Syncing…");
+      btnRefresh.disabled = true;
+
+      try {
+        const res = await fetch(bustedUrl, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} — make sure the sheet is published to the web or shared as 'Anyone with the link can view'.`);
+        }
+        const csvText = await res.text();
+        const parsed = parseTeamsListCsv(csvText);
+        teams = parsed;
+        lastSyncSource = "live";
+        const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setSyncPill("live", `Live · Synced ${timeStr}`);
+        showNotice("", "");
+        renderAll();
+        return true;
+      } catch (err) {
+        console.warn("Live sheet sync failed:", err);
+        const hint = window.location.protocol === "file:"
+          ? " Tip: opening an HTML file directly from storage can trigger browser CORS blocks — test on Netlify or a local web server."
+          : "";
+        if (lastSyncSource !== "live") {
+          teams = cloneTeams(SNAPSHOT_TEAMS);
+          setSyncPill("snapshot", "Snapshot (Offline Fallback)");
+        } else {
+          setSyncPill("snapshot", "Sync Failed · Showing Last Data");
+        }
+        showNotice("warn", `Could not fetch live sheet (${err.message}). Showing ${lastSyncSource === "live" ? "previously loaded data" : "saved snapshot"}.${hint}`);
+        renderAll();
+        return false;
+      } finally {
+        btnRefresh.disabled = false;
+      }
+    }
+
+    document.getElementById("leaderboard-body").addEventListener("click", e => {
+      const tr = e.target.closest("tr[data-scroll-target]");
+      if (!tr) return;
+      const target = document.getElementById(tr.dataset.scrollTarget);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    document.getElementById("sim-list").addEventListener("click", e => {
+      const row = e.target.closest(".player-row[data-team][data-player]");
+      if (!row) return;
+      const { team, player } = row.dataset;
+      if (!releasedMap[team]) releasedMap[team] = new Set();
+      if (releasedMap[team].has(player)) releasedMap[team].delete(player);
+      else releasedMap[team].add(player);
+      renderSimulator();
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        ["squads", "simulator", "trades"].forEach(id => {
+          document.getElementById("tab-" + id).classList.toggle("hidden", id !== target);
+        });
+      });
+    });
+
+    document.getElementById("search-input").addEventListener("input", renderSquads);
+    document.getElementById("filter-traded").addEventListener("change", renderSquads);
+    document.getElementById("sort-players").addEventListener("change", renderSquads);
+    document.getElementById("sim-team").addEventListener("change", renderSimulator);
+    document.getElementById("trade-filter").addEventListener("change", renderTrades);
+
+    document.getElementById("sim-reset").addEventListener("click", () => {
+      const t = document.getElementById("sim-team").value;
+      if (releasedMap[t]) releasedMap[t].clear();
+      renderSimulator();
+    });
+
+    document.getElementById("sim-copy").addEventListener("click", async () => {
+      const btn = document.getElementById("sim-copy");
+      const teamName = document.getElementById("sim-team").value;
+      const team = teams.find(t => t.name === teamName);
+      if (!team) return;
+      const rel = team.players.filter(p => (releasedMap[teamName] || new Set()).has(p[0]));
+      const freed = rel.reduce((s, p) => s + p[1], 0);
+      const text = rel.length
+        ? `${teamName} Release List (${rel.length} players, +${freed} freed):\n` +
+          rel.map(p => `- ${p[0]} (${p[1]})`).join("\n")
+        : `${teamName}: No players marked for release.`;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied!";
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        btn.textContent = "Copied!";
+      }
+      setTimeout(() => { btn.textContent = "Copy Release List"; }, 1600);
+    });
+
+    document.getElementById("btn-refresh").addEventListener("click", () => loadFromGoogleSheet());
+
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      const drawer = document.getElementById("settings-drawer");
+      drawer.classList.toggle("hidden");
+      if (!drawer.classList.contains("hidden")) {
+        document.getElementById("sheet-url-input").value = getActiveUrl();
+      }
+    });
+
+    document.getElementById("btn-save-url").addEventListener("click", async () => {
+      const val = document.getElementById("sheet-url-input").value.trim();
+      if (!val) {
+        showNotice("warn", "Please paste a Google Sheets CSV URL first.");
+        return;
+      }
+      const ok = await loadFromGoogleSheet(val);
+      if (ok) {
+        try { localStorage.setItem(STORAGE_KEY_URL, val); } catch {}
+        document.getElementById("settings-drawer").classList.add("hidden");
+      }
+    });
+
+    document.getElementById("btn-clear-url").addEventListener("click", () => {
+      try { localStorage.removeItem(STORAGE_KEY_URL); } catch {}
+      document.getElementById("sheet-url-input").value = SHEET_CSV_URL;
+      loadFromGoogleSheet(SHEET_CSV_URL);
+    });
+
+    renderAll();
+    if (getActiveUrl()) {
+      loadFromGoogleSheet();
+    }
+  </script>
+</body>
+</html>
