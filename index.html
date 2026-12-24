@@ -1,3 +1,4 @@
+<!-- DPL Tracker v4: 17 Trades + Last Year Pts + Live 3-Col Sync -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,6 +20,8 @@
       --red-text: #f87171;
       --green-bg: rgba(34, 197, 94, 0.18);
       --green-text: #4ade80;
+      --purple-bg: rgba(168, 85, 247, 0.18);
+      --purple-text: #c084fc;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -117,7 +120,8 @@
     .badge-traded { background: var(--amber-bg); color: var(--amber-text); }
     .badge-ok { background: var(--green-bg); color: var(--green-text); }
     .badge-over { background: var(--red-bg); color: var(--red-text); }
-    .squad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .badge-pts { background: var(--purple-bg); color: var(--purple-text); font-variant-numeric: tabular-nums; }
+    .squad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
     .team-card {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 12px; overflow: hidden;
@@ -129,14 +133,20 @@
     }
     .team-card-hdr h3 { font-size: 1rem; }
     .team-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .player-col-hdr {
+      display: grid; grid-template-columns: 1fr 64px 64px; gap: 8px;
+      padding: 6px 16px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); border-bottom: 1px solid var(--border); background: rgba(15, 23, 42, 0.35);
+    }
     .player-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      display: grid; grid-template-columns: 1fr 64px 64px; align-items: center; gap: 8px;
       padding: 9px 16px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); font-size: 0.88rem;
     }
     .player-row.clickable { cursor: pointer; }
     .player-row.clickable:hover { background: rgba(255, 255, 255, 0.04); }
     .player-row.traded { background: rgba(245, 158, 11, 0.08); }
     .player-row.released { opacity: 0.45; text-decoration: line-through; }
+    .pts-cell { color: var(--purple-text); font-weight: 600; }
     .sim-banner {
       padding: 14px 16px; border-radius: 10px; margin-bottom: 16px;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
@@ -201,9 +211,8 @@
         <button class="btn btn-ghost" id="btn-clear-url">Use Default</button>
       </div>
       <p class="settings-note">
-        <strong>Tip for Netlify:</strong> Links pasted here are saved only in <em>this browser</em> for quick testing.
-        To make every DPL manager on Netlify see live sheet updates automatically without pasting anything, open
-        <code>index.html</code> in a text editor and paste the published CSV URL into <code>SHEET_CSV_URL</code> near the top of the script before uploading.
+        <strong>Tip for Vercel:</strong> Links pasted here are saved only in <em>this browser</em> for quick testing.
+        Your default Google Sheet link is already baked into <code>index.html</code> so all DPL managers see live updates automatically.
       </p>
     </div>
 
@@ -213,7 +222,7 @@
       <div class="kpis" id="kpis"></div>
 
       <div class="panel">
-        <h2>League Purse Leaderboard</h2>
+        <h2>League Purse &amp; Points Leaderboard</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -222,6 +231,7 @@
                 <th class="num">Players</th>
                 <th class="num">Spent</th>
                 <th class="num">Purse Left</th>
+                <th class="num">Last Yr Pts</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -240,6 +250,9 @@
           <option value="default">Sheet Order</option>
           <option value="price-desc">Price: High to Low</option>
           <option value="price-asc">Price: Low to High</option>
+          <option value="pts-desc">Last Yr Pts: High to Low</option>
+          <option value="pts-asc">Last Yr Pts: Low to High</option>
+          <option value="val-desc">Value (Pts / Price): High to Low</option>
         </select>
       </div>
 
@@ -251,11 +264,22 @@
         <div class="controls">
           <label for="sim-team" style="font-weight:600;">Select Team:</label>
           <select id="sim-team"></select>
+          <select id="sim-sort">
+            <option value="default">Sheet Order</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="pts-asc">Last Yr Pts: Low to High</option>
+            <option value="val-asc">Value (Pts / Price): Low to High</option>
+          </select>
           <button class="btn btn-ghost" id="sim-reset">Reset Releases</button>
           <button class="btn" id="sim-copy">Copy Release List</button>
         </div>
         <div id="sim-banner" class="sim-banner"></div>
         <p class="subtitle" style="margin-bottom:12px;">Click any player below to toggle release status (local preview only — does not edit the Google Sheet).</p>
+        <div class="player-col-hdr">
+          <span>Player</span>
+          <span class="num">Price</span>
+          <span class="num">Last Yr</span>
+        </div>
         <div id="sim-list"></div>
       </div>
     </section>
@@ -274,19 +298,12 @@
   <script>
     // =========================================================================
     // LIVE GOOGLE SHEET CONFIGURATION
-    // Paste your Google Sheets "Publish to web" CSV URL for the "Teams List"
-    // tab between the quotes below before uploading to Netlify.
-    // Example:
-    //   const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-.../pub?gid=0&single=true&output=csv";
     // =========================================================================
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1Z-OgBiYH3B30nHWIpNkRcZNmsfGvOToe1tRErmxBP6o/gviz/tq?tqx=out:csv&sheet=Teams%20List";
     const SHEET_TAB_NAME = "Teams List";
     const DEFAULT_PURSE = 6000;
     const STORAGE_KEY_URL = "dpl_sheet_csv_url_v1";
 
-    // Pre-auction traded-in players (since Google Sheets CSV does not include cell fill colors).
-    // For future trades added in the sheet, you can append (T), [T], or * to the player's name
-    // (e.g., "Player Name (T)") and this page will automatically highlight them and hide the marker.
     const KNOWN_TRADED = new Set([
       "broken bails::virat kohli",
       "broken bails::david miller",
@@ -317,146 +334,146 @@
       "5072::priyansh arya"
     ]);
 
-    // Embedded fallback snapshot so the tracker works immediately even before a live link is added.
+    // Embedded fallback snapshot: [name, price, isTraded, lastYrPts]
     const SNAPSHOT_TEAMS = [
       {
         name: "Broken Bails",
         purse: 6000,
         players: [
-          ["Jason Holder", 300, false], ["Prashant Veer", 360, false], ["Sunil Narine", 480, false],
-          ["Sandeep Sharma", 280, false], ["Ben Duckkett", 60, false], ["Anukul Roy", 90, false],
-          ["Jaydev Unadkat", 140, false], ["Mukesh Kumar", 90, false], ["J Inglis", 130, false],
-          ["Kyle Jamieson", 30, false], ["N Tushara", 30, false], ["Yash Raj Punja", 20, false],
-          ["Kwena Maphaka", 20, false], ["Nandre Burger", 60, false], ["Md. Siraj", 360, false],
-          ["Shivam Dube", 620, false], ["Rashid Khan", 360, false], ["Heinrich Klassen", 320, false],
-          ["Prince Yadav", 50, false], ["Tom Banton", 200, false], ["Virat Kohli", 1070, true],
-          ["David Miller", 340, true], ["Aiden Markram", 580, true], ["T Boult", 380, true],
-          ["Tushar Deshpande", 190, true]
+          ["Jason Holder", 300, false, 875], ["Prashant Veer", 360, false, 181], ["Sunil Narine", 480, false, 785],
+          ["Sandeep Sharma", 280, false, 218], ["Ben Duckkett", 60, false, 0], ["Anukul Roy", 90, false, 545],
+          ["Jaydev Unadkat", 140, false, 187], ["Mukesh Kumar", 90, false, 306], ["J Inglis", 130, false, 542],
+          ["Kyle Jamieson", 30, false, 97], ["N Tushara", 30, false, 0], ["Yash Raj Punja", 20, false, 365],
+          ["Kwena Maphaka", 20, false, 0], ["Nandre Burger", 60, false, 620], ["Md. Siraj", 360, false, 867],
+          ["Shivam Dube", 620, false, 612], ["Rashid Khan", 360, false, 1003], ["Heinrich Klassen", 320, false, 616],
+          ["Prince Yadav", 50, false, 726], ["Tom Banton", 200, false, 0], ["Virat Kohli", 1070, true, 1395],
+          ["David Miller", 340, true, 489], ["Aiden Markram", 580, true, 535], ["T Boult", 380, true, 75],
+          ["Tushar Deshpande", 190, true, 236]
         ]
       },
       {
         name: "Fafda Warriors",
         purse: 6000,
         players: [
-          ["Yash Dayal", 20, false], ["Sarfaraz Khan", 160, false], ["Nicholas Pooran", 560, false],
-          ["Ashok Sharma", 20, false], ["R. Gaikwad", 500, false], ["Blessing Muzarabani", 100, false],
-          ["Vipraj Nigam", 180, false], ["MSD", 180, false], ["Aniket Verma", 200, false],
-          ["R Jadeja", 460, false], ["M Owen", 40, false], ["Arshdeep Singh", 580, false],
-          ["Corbin Bosch", 110, false], ["Krains Fuletra", 40, false], ["Kuldeep Yadav", 380, false],
-          ["Manav Suthar", 10, false], ["Akash Deep", 30, false], ["Nishant Sindhu", 10, false],
-          ["H Pandya", 810, true], ["Jitesh Sharma", 190, true], ["Y Chahal", 440, true]
+          ["Yash Dayal", 20, false, 0], ["Sarfaraz Khan", 160, false, 389], ["Nicholas Pooran", 560, false, 534],
+          ["Ashok Sharma", 20, false, 248], ["R. Gaikwad", 500, false, 671], ["Blessing Muzarabani", 100, false, 143],
+          ["Vipraj Nigam", 180, false, 105], ["MSD", 180, false, 0], ["Aniket Verma", 200, false, 223],
+          ["R Jadeja", 460, false, 857], ["M Owen", 40, false, 0], ["Arshdeep Singh", 580, false, 606],
+          ["Corbin Bosch", 110, false, 590], ["Krains Fuletra", 40, false, 0], ["Kuldeep Yadav", 380, false, 431],
+          ["Manav Suthar", 10, false, 93], ["Akash Deep", 30, false, 0], ["Nishant Sindhu", 10, false, 165],
+          ["H Pandya", 810, true, 577], ["Jitesh Sharma", 190, true, 358], ["Y Chahal", 440, true, 493]
         ]
       },
       {
         name: "Bihari Chokers",
         purse: 6000,
         players: [
-          ["Musheer Khan", 80, false], ["Ishant Sharma", 180, false], ["Ravi Bishnoi", 480, false],
-          ["Auqib Dar", 400, false], ["Sameer Rizvi", 140, false], ["Salil Arora", 100, false],
-          ["Kagiso Rabada", 420, false], ["S. Ravichandran", 100, false], ["Adam Milne", 20, false],
-          ["Vihaan Malhotra", 30, false], ["Rajat Patidar", 430, false], ["Rachin Ravindra", 70, false],
-          ["Tim Seifert", 210, false], ["M. Santner", 280, false], ["Phil Salt", 500, false],
-          ["Jacob Duffy", 290, false], ["Kamindu Mendis", 40, false], ["Jack Edwards", 10, false],
-          ["Kumar Kushagra", 50, false], ["Luke Wood", 80, false], ["Anuj Rawat", 190, false],
-          ["Tim David", 300, true], ["Venky Iyer", 150, true]
+          ["Musheer Khan", 80, false, 0], ["Ishant Sharma", 180, false, 0], ["Ravi Bishnoi", 480, false, 456],
+          ["Auqib Dar", 400, false, 64], ["Sameer Rizvi", 140, false, 520], ["Salil Arora", 100, false, 368],
+          ["Kagiso Rabada", 420, false, 1279], ["S. Ravichandran", 100, false, 85], ["Adam Milne", 20, false, 3],
+          ["Vihaan Malhotra", 30, false, 0], ["Rajat Patidar", 430, false, 1111], ["Rachin Ravindra", 70, false, 0],
+          ["Tim Seifert", 210, false, 77], ["M. Santner", 280, false, 260], ["Phil Salt", 500, false, 444],
+          ["Jacob Duffy", 290, false, 353], ["Kamindu Mendis", 40, false, 0], ["Jack Edwards", 10, false, 0],
+          ["Kumar Kushagra", 50, false, 42], ["Luke Wood", 80, false, 0], ["Anuj Rawat", 190, false, 0],
+          ["Tim David", 300, true, 394], ["Venky Iyer", 150, true, 451]
         ]
       },
       {
         name: "Kebab Connoisseurs",
         purse: 6000,
         players: [
-          ["Washington Sundar", 240, false], ["Satwik Deswal", 30, false], ["D Brevis", 700, false],
-          ["Eshan Malinga", 170, false], ["Harshit Rana", 40, false], ["Mayank Yadav", 170, false],
-          ["Naman Tiwari", 20, false], ["Arshin Kulkarni", 30, false], ["Lockie Ferguson", 60, false],
-          ["Shivang Kumar", 20, false], ["NKR", 320, false], ["Bhuvi", 320, false],
-          ["Liam Livingstone", 150, false], ["Tristan Stubbs", 400, false], ["Prithvi Shaw", 50, false],
-          ["V Suryavanshi", 520, false], ["Akeil Hosein", 60, false], ["Abishek Porel", 430, false],
-          ["Jamie Overton", 130, true], ["Dhruv Jurel", 550, true], ["Urvil Patel", 120, true],
-          ["Ayush Mhatre", 400, true]
+          ["Washington Sundar", 240, false, 841], ["Satwik Deswal", 30, false, 0], ["D Brevis", 700, false, 425],
+          ["Eshan Malinga", 170, false, 786], ["Harshit Rana", 40, false, 0], ["Mayank Yadav", 170, false, 45],
+          ["Naman Tiwari", 20, false, 0], ["Arshin Kulkarni", 30, false, 27], ["Lockie Ferguson", 60, false, 48],
+          ["Shivang Kumar", 20, false, 459], ["NKR", 320, false, 969], ["Bhuvi", 320, false, 1204],
+          ["Liam Livingstone", 150, false, 61], ["Tristan Stubbs", 400, false, 553], ["Prithvi Shaw", 50, false, 0],
+          ["V Suryavanshi", 520, false, 564], ["Akeil Hosein", 60, false, 383], ["Abishek Porel", 430, false, 206],
+          ["Jamie Overton", 130, true, 802], ["Dhruv Jurel", 550, true, 1189], ["Urvil Patel", 120, true, 331],
+          ["Ayush Mhatre", 400, true, 419]
         ]
       },
       {
         name: "Sleeping Slayers",
         purse: 6000,
         players: [
-          ["Shubham Dubey", 160, false], ["Brijesh Sharma", 20, false], ["Jayant Yadav", 20, false],
-          ["Gurjapneet Singh", 50, false], ["Ayush Badoni", 260, false], ["Yash Thakur", 50, false],
-          ["T Natarajan", 130, false], ["Swapnil Singh", 50, false], ["Harsh Dubey", 150, false],
-          ["Harshal Patel", 250, false], ["Dushmantha Chameera", 30, false], ["Vaibhav Arora", 160, false],
-          ["Digvesh Singh Rathi", 170, false], ["Abhishek Sharma", 680, false], ["Cooper Connolly", 160, false],
-          ["Matt Henry", 370, false], ["Jos Buttler", 540, false], ["A.Singh", 30, false],
-          ["KL Rahul", 630, true], ["Rasikh Salam", 40, true], ["Azmatullah Omarzai", 170, true],
-          ["D. Chahar", 100, true]
+          ["Shubham Dubey", 160, false, 175], ["Brijesh Sharma", 20, false, 624], ["Jayant Yadav", 20, false, 0],
+          ["Gurjapneet Singh", 50, false, 264], ["Ayush Badoni", 260, false, 483], ["Yash Thakur", 50, false, 74],
+          ["T Natarajan", 130, false, 228], ["Swapnil Singh", 50, false, 0], ["Harsh Dubey", 150, false, 364],
+          ["Harshal Patel", 250, false, 46], ["Dushmantha Chameera", 30, false, 9], ["Vaibhav Arora", 160, false, 430],
+          ["Digvesh Singh Rathi", 170, false, 259], ["Abhishek Sharma", 680, false, 1281], ["Cooper Connolly", 160, false, 1051],
+          ["Matt Henry", 370, false, 91], ["Jos Buttler", 540, false, 569], ["A.Singh", 30, false, 121],
+          ["KL Rahul", 630, true, 1203], ["Rasikh Salam", 40, true, 783], ["Azmatullah Omarzai", 170, true, 231],
+          ["D. Chahar", 100, true, 389]
         ]
       },
       {
         name: "Knockedout Knights",
         purse: 6000,
         players: [
-          ["Manish Pandey", 110, false], ["Khaleel Ahmed", 320, false], ["Zak Foulkes", 80, false],
-          ["Brydon Carse", 70, false], ["M. Starc", 170, false], ["Abdul Samad", 140, false],
-          ["Shashank Singh", 380, false], ["Varun Chakravarthy", 560, false], ["Travis Head", 700, false],
-          ["Arjun Tendulkar", 20, false], ["M Stoinis", 340, false], ["Kartik Tyagi", 40, false],
-          ["Jacob Bethell", 440, false], ["Avesh Khan", 230, false], ["Cameron Green", 250, false],
-          ["Ramandeep Singh", 80, false], ["Vicky Ostwal", 20, false], ["Shimron Hetmyer", 550, false],
-          ["Harnoor Pannu", 10, false], ["Shreyas Gopal", 70, false], ["Ryan Rickleton", 440, true],
-          ["Naman Dhir", 210, true]
+          ["Manish Pandey", 110, false, 176], ["Khaleel Ahmed", 320, false, 123], ["Zak Foulkes", 80, false, 0],
+          ["Brydon Carse", 70, false, 0], ["M. Starc", 170, false, 459], ["Abdul Samad", 140, false, 169],
+          ["Shashank Singh", 380, false, 336], ["Varun Chakravarthy", 560, false, 491], ["Travis Head", 700, false, 896],
+          ["Arjun Tendulkar", 20, false, 0], ["M Stoinis", 340, false, 546], ["Kartik Tyagi", 40, false, 764],
+          ["Jacob Bethell", 440, false, 226], ["Avesh Khan", 230, false, 275], ["Cameron Green", 250, false, 929],
+          ["Ramandeep Singh", 80, false, 219], ["Vicky Ostwal", 20, false, 0], ["Shimron Hetmyer", 550, false, 196],
+          ["Harnoor Pannu", 10, false, 0], ["Shreyas Gopal", 70, false, 0], ["Ryan Rickleton", 440, true, 1008],
+          ["Naman Dhir", 210, true, 706]
         ]
       },
       {
         name: "Warangal Warriors",
         purse: 6000,
         players: [
-          ["Lungi Ngidi", 460, false], ["Kartik Sharma", 280, false], ["Ramkrishna Ghosh", 50, false],
-          ["J. Bumrah", 940, false], ["Praful Hinge", 20, false], ["Sakib Hussain", 40, false],
-          ["Noor Ahmad", 540, false], ["Finn Allen", 520, false], ["Robin Minz", 40, false],
-          ["Sam Curran", 70, false], ["Matthew Short", 20, false], ["M. Siddharth", 20, false],
-          ["M. Marsh", 220, false], ["S. Gill", 840, false], ["Pyla Avinash", 20, false],
-          ["Sai Kishore", 250, false], ["Umran Malik", 20, false], ["Pathum Nissanka", 160, false],
-          ["Nathan Ellis", 40, false], ["Matthew Bretzkee", 70, false], ["Akash Singh", 60, false],
-          ["Donovan Ferreira", 130, true], ["Lhuan dre Pretorius", 20, true], ["Will Jacks", 460, true]
+          ["Lungi Ngidi", 460, false, 586], ["Kartik Sharma", 280, false, 575], ["Ramkrishna Ghosh", 50, false, 48],
+          ["J. Bumrah", 940, false, 324], ["Praful Hinge", 20, false, 531], ["Sakib Hussain", 40, false, 632],
+          ["Noor Ahmad", 540, false, 589], ["Finn Allen", 520, false, 775], ["Robin Minz", 40, false, 18],
+          ["Sam Curran", 70, false, 0], ["Matthew Short", 20, false, 127], ["M. Siddharth", 20, false, 230],
+          ["M. Marsh", 220, false, 1159], ["S. Gill", 840, false, 1544], ["Pyla Avinash", 20, false, 0],
+          ["Sai Kishore", 250, false, 42], ["Umran Malik", 20, false, 0], ["Pathum Nissanka", 160, false, 592],
+          ["Nathan Ellis", 40, false, 0], ["Matthew Bretzkee", 70, false, 0], ["Akash Singh", 60, false, 154],
+          ["Donovan Ferreira", 130, true, 809], ["Lhuan dre Pretorius", 20, true, 13], ["Will Jacks", 460, true, 393]
         ]
       },
       {
         name: "Bodmash Company",
         purse: 6000,
         players: [
-          ["Rahul Tewatia", 210, false], ["Aman Khan", 20, false], ["Raj Angad Bawa", 80, false],
-          ["Kanishk Chouhan", 30, false], ["Rahul Tripathi", 60, false], ["M Pathirana", 60, false],
-          ["Sai Sudarshan", 680, false], ["Axar Patel", 620, false], ["Anrich Nortje", 80, false],
-          ["Nehal Wadhera", 320, false], ["Riyan Parag", 460, false], ["Pravin Dubey", 20, false],
-          ["Prasidh Krishna", 340, false], ["Vignesh Puthur", 70, false], ["Ashwani Kumar", 90, false],
-          ["Xavier Bartlett", 80, false], ["Ben Dwarshuis", 20, false], ["Shreyas Iyer", 720, false],
-          ["J Archer", 210, false], ["Y Jaiswal", 900, false], ["J Hazlewood", 210, false],
-          ["Suryansh Shedge", 20, true]
+          ["Rahul Tewatia", 210, false, 446], ["Aman Khan", 20, false, 0], ["Raj Angad Bawa", 80, false, 117],
+          ["Kanishk Chouhan", 30, false, 0], ["Rahul Tripathi", 60, false, 0], ["M Pathirana", 60, false, 8],
+          ["Sai Sudarshan", 680, false, 1549], ["Axar Patel", 620, false, 855], ["Anrich Nortje", 80, false, 11],
+          ["Nehal Wadhera", 320, false, 159], ["Riyan Parag", 460, false, 742], ["Pravin Dubey", 20, false, 0],
+          ["Prasidh Krishna", 340, false, 655], ["Vignesh Puthur", 70, false, 0], ["Ashwani Kumar", 90, false, 219],
+          ["Xavier Bartlett", 80, false, 345], ["Ben Dwarshuis", 20, false, 42], ["Shreyas Iyer", 720, false, 1052],
+          ["J Archer", 210, false, 1261], ["Y Jaiswal", 900, false, 515], ["J Hazlewood", 210, false, 718],
+          ["Suryansh Shedge", 20, true, 352]
         ]
       },
       {
         name: "Akkad Bakkad",
         purse: 6000,
         players: [
-          ["Romario Shepherd", 340, false], ["Mayank Markande", 250, false], ["Vyshak Vijaykumar", 110, false],
-          ["Rishabh Pant", 500, false], ["A. Rahane", 300, false], ["K. Nair", 170, false],
-          ["Rahul Chahar", 140, false], ["Shahbaz Ahmed", 140, false], ["Md Arshad Khan", 20, false],
-          ["Shivam Mavi", 60, false], ["Sherfane Rutherford", 270, false], ["Nitish Rana", 270, false],
-          ["Vishnu Vinod", 30, false], ["Mohsin Khan", 90, false], ["MD Shami", 260, false],
-          ["Rohit Sharma", 520, false], ["SKY", 680, false], ["Shardul Thakur", 100, false],
-          ["QDK", 230, false], ["Krunal Pandya", 400, false], ["Atharva Ankolekar", 10, false],
-          ["Md. Izhar", 10, false], ["Tilak Verma", 540, true]
+          ["Romario Shepherd", 340, false, 472], ["Mayank Markande", 250, false, 17], ["Vyshak Vijaykumar", 110, false, 363],
+          ["Rishabh Pant", 500, false, 698], ["A. Rahane", 300, false, 701], ["K. Nair", 170, false, 38],
+          ["Rahul Chahar", 140, false, 12], ["Shahbaz Ahmed", 140, false, 286], ["Md Arshad Khan", 20, false, 317],
+          ["Shivam Mavi", 60, false, 0], ["Sherfane Rutherford", 270, false, 277], ["Nitish Rana", 270, false, 506],
+          ["Vishnu Vinod", 30, false, 29], ["Mohsin Khan", 90, false, 495], ["MD Shami", 260, false, 621],
+          ["Rohit Sharma", 520, false, 581], ["SKY", 680, false, 556], ["Shardul Thakur", 100, false, 468],
+          ["QDK", 230, false, 284], ["Krunal Pandya", 400, false, 1014], ["Atharva Ankolekar", 10, false, 0],
+          ["Md. Izhar", 10, false, 0], ["Tilak Verma", 540, true, 346]
         ]
       },
       {
         name: "5072",
         purse: 6000,
         players: [
-          ["A. Kamboj", 230, false], ["Harpreet Brar", 250, false], ["Himmat Singh", 50, false],
-          ["Shahrukh Khan", 180, false], ["Rovman Powell", 180, false], ["Rinku Singh", 360, false],
-          ["Wanindu Hasaranga", 70, false], ["Prabhsimran Singh", 500, false], ["Ishan Kishan", 640, false],
-          ["Allah Ghazanfar", 100, false], ["Glenn Phillips", 190, false], ["Devdutt Padikkal", 100, false],
-          ["S. Samson", 640, false], ["Marco Jansen", 290, false], ["Mukesh Chowdhary", 20, false],
-          ["Suyash Sharma", 190, false], ["Zeeshan Ansari", 70, false], ["Pat Cummins", 110, false],
-          ["Mangesh Yadav", 60, false], ["Ashutosh Sharma", 490, false], ["Kuldeep Sen", 30, false],
-          ["Angkrish Raghuvanshi", 440, true], ["Priyansh Arya", 600, true]
+          ["A. Kamboj", 230, false, 947], ["Harpreet Brar", 250, false, 111], ["Himmat Singh", 50, false, 178],
+          ["Shahrukh Khan", 180, false, 129], ["Rovman Powell", 180, false, 434], ["Rinku Singh", 360, false, 665],
+          ["Wanindu Hasaranga", 70, false, 0], ["Prabhsimran Singh", 500, false, 641], ["Ishan Kishan", 640, false, 1324],
+          ["Allah Ghazanfar", 100, false, 622], ["Glenn Phillips", 190, false, 189], ["Devdutt Padikkal", 100, false, 1078],
+          ["S. Samson", 640, false, 1037], ["Marco Jansen", 290, false, 499], ["Mukesh Chowdhary", 20, false, 365],
+          ["Suyash Sharma", 190, false, 395], ["Zeeshan Ansari", 70, false, 0], ["Pat Cummins", 110, false, 412],
+          ["Mangesh Yadav", 60, false, 0], ["Ashutosh Sharma", 490, false, 383], ["Kuldeep Sen", 30, false, 0],
+          ["Angkrish Raghuvanshi", 440, true, 880], ["Priyansh Arya", 600, true, 548]
         ]
       }
     ];
@@ -489,7 +506,7 @@
       return list.map(t => ({
         name: t.name,
         purse: Number.isFinite(t.purse) ? t.purse : DEFAULT_PURSE,
-        players: t.players.map(p => [p[0], Number(p[1]), Boolean(p[2])])
+        players: t.players.map(p => [p[0], Number(p[1]), Boolean(p[2]), Number.isFinite(Number(p[3])) ? Number(p[3]) : 0])
       }));
     }
 
@@ -509,7 +526,7 @@
 
     function parseNum(raw) {
       const cleaned = String(raw ?? "").replace(/[,₹$\s]/g, "");
-      if (cleaned === "" || cleaned === "-") return NaN;
+      if (cleaned === "" || cleaned === "-" || cleaned === "—") return NaN;
       const num = Number(cleaned);
       return Number.isFinite(num) ? num : NaN;
     }
@@ -637,20 +654,29 @@
       const subRow = rows[subHeaderIdx] || [];
       const maxCols = Math.max(teamRow.length, subRow.length);
 
+      // Build fallback points lookup from embedded snapshot in case sheet is still 2-column
+      const fallbackPts = new Map();
+      SNAPSHOT_TEAMS.forEach(t => {
+        t.players.forEach(p => fallbackPts.set(normKey(p[0]), p[3] || 0));
+      });
+
       const parsedTeams = [];
       let c = 0;
       while (c < maxCols - 1) {
         const rawTeam = String(teamRow[c] || "").trim();
         const subLeft = String(subRow[c] || "").trim();
-        const subRight = String(subRow[c + 1] || "").trim();
-        const looksLikePair = /player|team/i.test(subLeft) && /price|cost|bid|final/i.test(subRight);
+        const subMid = String(subRow[c + 1] || "").trim();
+        const subThird = String(subRow[c + 2] || "").trim();
+        const looksLikePair = /player|team/i.test(subLeft) && /price|cost|bid|final/i.test(subMid);
+        const hasPtsCol = looksLikePair && /pts|point|score|last/i.test(subThird);
+        const stride = hasPtsCol ? 3 : 2;
 
         if (!rawTeam && !looksLikePair) {
           c++;
           continue;
         }
         if (!rawTeam) {
-          c += 2;
+          c += stride;
           continue;
         }
 
@@ -683,11 +709,19 @@
           const { cleanName, marked } = stripTradeMarker(rawLabel);
           if (!cleanName) continue;
           const isTraded = marked || KNOWN_TRADED.has(normKey(rawTeam) + "::" + normKey(cleanName));
-          players.push([cleanName, price, isTraded]);
+
+          let pts = 0;
+          if (hasPtsCol) {
+            const parsedPts = parseNum(row[c + 2]);
+            pts = Number.isFinite(parsedPts) ? parsedPts : 0;
+          } else {
+            pts = fallbackPts.get(normKey(cleanName)) || 0;
+          }
+          players.push([cleanName, price, isTraded, pts]);
         }
 
         parsedTeams.push({ name: rawTeam, purse: teamPurse, players });
-        c += 2;
+        c += stride;
       }
 
       const totalPlayers = parsedTeams.reduce((s, t) => s + t.players.length, 0);
@@ -732,7 +766,20 @@
 
     function getTeamStats(team) {
       const spent = team.players.reduce((s, p) => s + p[1], 0);
-      return { count: team.players.length, spent, purse: team.purse, left: team.purse - spent };
+      const totalPts = team.players.reduce((s, p) => s + (p[3] || 0), 0);
+      return { count: team.players.length, spent, purse: team.purse, left: team.purse - spent, totalPts };
+    }
+
+    function sortPlayerList(list, mode) {
+      const arr = [...list];
+      const val = p => (p[1] > 0 ? (p[3] || 0) / p[1] : 0);
+      if (mode === "price-desc") arr.sort((a, b) => b[1] - a[1]);
+      if (mode === "price-asc") arr.sort((a, b) => a[1] - b[1]);
+      if (mode === "pts-desc") arr.sort((a, b) => (b[3] || 0) - (a[3] || 0));
+      if (mode === "pts-asc") arr.sort((a, b) => (a[3] || 0) - (b[3] || 0));
+      if (mode === "val-desc") arr.sort((a, b) => val(b) - val(a));
+      if (mode === "val-asc") arr.sort((a, b) => val(a) - val(b));
+      return arr;
     }
 
     function renderHeaderSubtitle() {
@@ -769,6 +816,7 @@
             <td class="num">${s.count}</td>
             <td class="num">${s.spent.toLocaleString()}</td>
             <td class="num" style="color:${over ? 'var(--red-text)' : 'var(--green-text)'};font-weight:700;">${s.left.toLocaleString()}</td>
+            <td class="num" style="color:var(--purple-text);font-weight:600;">${s.totalPts.toLocaleString()}</td>
             <td><span class="badge ${over ? 'badge-over' : 'badge-ok'}">${over ? 'OVER PURSE' : 'COMPLIANT'}</span></td>
           </tr>
         `;
@@ -788,8 +836,7 @@
           if (q && !teamMatch && !p[0].toLowerCase().includes(q)) return false;
           return true;
         });
-        if (sortMode === "price-desc") list = [...list].sort((a, b) => b[1] - a[1]);
-        if (sortMode === "price-asc") list = [...list].sort((a, b) => a[1] - b[1]);
+        list = sortPlayerList(list, sortMode);
         if (!list.length && (q || tradedOnly)) return "";
 
         return `
@@ -797,15 +844,21 @@
             <div class="team-card-hdr">
               <div>
                 <h3>${escapeHtml(t.name)}</h3>
-                <div class="team-meta">${s.count} players &middot; Spent ${s.spent.toLocaleString()} / ${s.purse.toLocaleString()}</div>
+                <div class="team-meta">${s.count} players &middot; Spent ${s.spent.toLocaleString()} &middot; ${s.totalPts.toLocaleString()} pts</div>
               </div>
               <span class="badge ${s.left < 0 ? 'badge-over' : 'badge-ok'}">Left: ${s.left.toLocaleString()}</span>
+            </div>
+            <div class="player-col-hdr">
+              <span>Player</span>
+              <span class="num">Price</span>
+              <span class="num">Last Yr</span>
             </div>
             <div>
               ${list.map(p => `
                 <div class="player-row ${p[2] ? 'traded' : ''}">
                   <span>${escapeHtml(p[0])} ${p[2] ? '<span class="badge badge-traded">TRADED</span>' : ''}</span>
                   <strong class="num">${p[1].toLocaleString()}</strong>
+                  <span class="num pts-cell">${(p[3] || 0).toLocaleString()}</span>
                 </div>
               `).join("")}
             </div>
@@ -819,6 +872,7 @@
 
     function renderSimulator() {
       const teamName = document.getElementById("sim-team").value;
+      const sortMode = document.getElementById("sim-sort").value;
       const team = teams.find(t => t.name === teamName);
       if (!team) {
         document.getElementById("sim-list").innerHTML = "";
@@ -830,28 +884,32 @@
       const newSpent = kept.reduce((s, p) => s + p[1], 0);
       const newLeft = team.purse - newSpent;
       const saved = released.reduce((s, p) => s + p[1], 0);
+      const keptPts = kept.reduce((s, p) => s + (p[3] || 0), 0);
+      const lostPts = released.reduce((s, p) => s + (p[3] || 0), 0);
       const over = newLeft < 0;
 
       const banner = document.getElementById("sim-banner");
       banner.className = "sim-banner " + (over ? "over" : "ok");
       banner.innerHTML = `
         <div>
-          <strong>${escapeHtml(teamName)}:</strong> ${kept.length} kept (${released.length} released, +${saved.toLocaleString()} freed)
+          <strong>${escapeHtml(teamName)}:</strong> ${kept.length} kept (${released.length} released, +${saved.toLocaleString()} freed, -${lostPts.toLocaleString()} pts)
         </div>
         <div>
-          Spent: <strong>${newSpent.toLocaleString()}</strong> / ${team.purse.toLocaleString()} &middot;
-          Purse Left: <strong>${newLeft.toLocaleString()}</strong>
+          Purse Left: <strong>${newLeft.toLocaleString()}</strong> &middot;
+          Kept Pts: <strong>${keptPts.toLocaleString()}</strong>
           (${over ? `Need to release at least ${Math.abs(newLeft).toLocaleString()} more` : "Ready for Auction"})
         </div>
       `;
 
-      document.getElementById("sim-list").innerHTML = team.players.map(p => {
+      const sortedPlayers = sortPlayerList(team.players, sortMode);
+      document.getElementById("sim-list").innerHTML = sortedPlayers.map(p => {
         const isRel = rel.has(p[0]);
         return `
           <div class="player-row clickable ${p[2] ? 'traded' : ''} ${isRel ? 'released' : ''}"
                data-team="${escapeHtml(teamName)}" data-player="${escapeHtml(p[0])}">
             <span>${escapeHtml(p[0])} ${p[2] ? '<span class="badge badge-traded">TRADED</span>' : ''}</span>
             <strong class="num">${p[1].toLocaleString()}</strong>
+            <span class="num pts-cell">${(p[3] || 0).toLocaleString()}</span>
           </div>
         `;
       }).join("");
@@ -944,7 +1002,7 @@
       } catch (err) {
         console.warn("Live sheet sync failed:", err);
         const hint = window.location.protocol === "file:"
-          ? " Tip: opening an HTML file directly from storage can trigger browser CORS blocks — test on Netlify or a local web server."
+          ? " Tip: opening an HTML file directly from storage can trigger browser CORS blocks — test on Vercel or a local web server."
           : "";
         if (lastSyncSource !== "live") {
           teams = cloneTeams(SNAPSHOT_TEAMS);
@@ -992,6 +1050,7 @@
     document.getElementById("filter-traded").addEventListener("change", renderSquads);
     document.getElementById("sort-players").addEventListener("change", renderSquads);
     document.getElementById("sim-team").addEventListener("change", renderSimulator);
+    document.getElementById("sim-sort").addEventListener("change", renderSimulator);
     document.getElementById("trade-filter").addEventListener("change", renderTrades);
 
     document.getElementById("sim-reset").addEventListener("click", () => {
@@ -1007,9 +1066,10 @@
       if (!team) return;
       const rel = team.players.filter(p => (releasedMap[teamName] || new Set()).has(p[0]));
       const freed = rel.reduce((s, p) => s + p[1], 0);
+      const lostPts = rel.reduce((s, p) => s + (p[3] || 0), 0);
       const text = rel.length
-        ? `${teamName} Release List (${rel.length} players, +${freed} freed):\n` +
-          rel.map(p => `- ${p[0]} (${p[1]})`).join("\n")
+        ? `${teamName} Release List (${rel.length} players, +${freed} freed, -${lostPts} last-yr pts):\n` +
+          rel.map(p => `- ${p[0]} (Price: ${p[1]}, Last Yr Pts: ${p[3] || 0})`).join("\n")
         : `${teamName}: No players marked for release.`;
       try {
         await navigator.clipboard.writeText(text);
